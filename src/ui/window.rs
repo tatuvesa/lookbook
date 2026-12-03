@@ -93,5 +93,6 @@ pub fn build(app: &adw::Application) {
             }
         });
     }
+    super::screenshot::start(&window, &state);
     window.present();
 }

@@ -9,6 +9,10 @@ A small GTK4 / libadwaita app (Rust) for switching icon and cursor themes, with 
 - **Explore**: browse icon and cursor themes from the Pling store (gnome-look.org) and install them
   into `~/.local/share/icons` with one click. No sudo needed.
 
+| Icons | Cursors | Explore |
+|---|---|---|
+| ![Icons](docs/screenshots/icons-dark.png) | ![Cursors](docs/screenshots/cursors-dark.png) | ![Explore](docs/screenshots/explore-dark.png) |
+
 Themes you installed yourself (anything in `~/.local/share/icons` or `~/.icons`) can be removed from
 the app; they are moved to the trash.
 
@@ -153,6 +157,26 @@ tests/arch-container-test.sh clean  # delete the container (several GB)
 The container test needs no sudo or Docker, only util-linux `unshare` and a `/etc/subuid` entry
 (Arch creates one for every user). It downloads the official Arch bootstrap image and checks its
 signature against the Arch keyring.
+
+### Screenshots
+
+The images in `docs/screenshots` are taken by the app itself, so they all come out the same size.
+This runs Lookbook on a headless display, saves each page as
+`icons-dark.png`, `cursors-dark.png` and `explore-dark.png` (2048 × 1536), and quits. Start the
+display, open <http://localhost:8085> in a browser (the display only draws while something is
+watching it), then run Lookbook:
+
+```bash
+gtk4-broadwayd :5 &
+```
+
+```bash
+GDK_BACKEND=broadway BROADWAY_DISPLAY=:5 GDK_SCALE=2 ADW_DEBUG_COLOR_SCHEME=prefer-dark \
+    LOOKBOOK_SCREENSHOTS=docs/screenshots LOOKBOOK_SCREENSHOT_ICONS=Hatter-Purple lookbook
+```
+
+`LOOKBOOK_SCREENSHOT_ICONS` and `LOOKBOOK_SCREENSHOT_CURSORS` pick the themes shown; the active ones
+are used otherwise. Use `prefer-light` for the light versions.
 
 ## Files
 

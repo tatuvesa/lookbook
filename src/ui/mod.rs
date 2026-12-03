@@ -1,5 +1,6 @@
 pub mod cursors_page;
 pub mod explore_page;
+mod screenshot;
 pub mod icons_page;
 pub mod theme_list;
 pub mod thumb;
