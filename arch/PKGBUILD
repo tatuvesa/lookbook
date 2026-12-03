@@ -1,5 +1,6 @@
 # Builds Lookbook from the project folder this file sits in. From this folder, run:
 #   makepkg -si
+# The build tools (base-devel) must already be installed; makepkg doesn't install those.
 # It lives in its own folder because makepkg uses ./src and ./pkg next to the PKGBUILD as
 # scratch space, and the project's Rust code is in src/.
 pkgname=lookbook
@@ -16,15 +17,30 @@ makedepends=('cargo')
 optdepends=('gtk-update-icon-cache: faster loading of themes installed from the store')
 options=('!lto' '!debug')
 
+prepare() {
+  # rustup users get its stable toolchain, installed if they have none set up yet.
+  export RUSTUP_TOOLCHAIN=stable
+  # Say how to fix an old Rust here, instead of failing halfway through the build.
+  local need have
+  need=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' "$startdir/../Cargo.toml")
+  have=$(rustc --version 2>/dev/null | cut -d' ' -f2)
+  if [[ -z $have ]] || (( $(vercmp "$have" "$need") < 0 )); then
+    error "Lookbook needs Rust $need or newer, and this system has ${have:-none that works}."
+    plain "If you use rustup: rustup update stable"
+    plain "Otherwise update your system: sudo pacman -Syu"
+    return 1
+  fi
+}
+
 build() {
   cd "$startdir/.."
-  export CARGO_TARGET_DIR="$srcdir/target"
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR="$srcdir/target"
   cargo build --release --locked
 }
 
 check() {
   cd "$startdir/.."
-  export CARGO_TARGET_DIR="$srcdir/target"
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR="$srcdir/target"
   cargo test --release --locked
 }
 

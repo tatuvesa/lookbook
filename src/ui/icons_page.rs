@@ -56,8 +56,13 @@ pub struct IconsPage {
     apps: gtk::FlowBox,
     apps_label: gtk::Label,
     current: RefCell<Option<Theme>>,
+    /// For each theme shown, which of the apps' icon names it has.
     coverage: RefCell<HashMap<String, Rc<HashSet<String>>>>,
     generation: Cell<u64>,
+    /// One icon theme for every preview, switched by name. A fresh one per theme looked
+    /// tidier, but GTK kept every icon of a discarded theme alive, so each theme viewed
+    /// added tens of megabytes for good.
+    icon_theme: gtk::IconTheme,
     /// The settings the previews were last drawn with.
     drawn_with: Cell<(PreviewSize, bool)>,
 }
@@ -107,6 +112,7 @@ pub fn build(state: &Rc<AppState>) -> gtk::Widget {
         current: RefCell::default(),
         coverage: RefCell::default(),
         generation: Cell::new(0),
+        icon_theme: gtk::IconTheme::new(),
         drawn_with: Cell::new((PreviewSize::default(), true)),
     });
 
@@ -202,7 +208,7 @@ impl IconsPage {
         let settings = self.state.settings();
         self.drawn_with.set((settings.icon_preview_size, settings.show_apps));
         let (size, app_size) = (settings.icon_preview_size.icon(), settings.icon_preview_size.app_icon());
-        let icon_theme = gtk::IconTheme::new();
+        let icon_theme = &self.icon_theme;
         icon_theme.set_theme_name(Some(&theme.id));
         let scale = self.root.scale_factor();
         let lookup = |names: &[&str], size: i32| {
@@ -255,8 +261,20 @@ impl IconsPage {
             None => {
                 let p = self.clone();
                 let id = theme.id.clone();
+                let wanted: Vec<String> = tiles
+                    .iter()
+                    .filter_map(|(_, icon)| match icon {
+                        AppIcon::Named(n) => Some(n.clone()),
+                        AppIcon::File(_) => None,
+                    })
+                    .collect();
                 spawn(
-                    move || themes::icon_names(&id),
+                    // Only which of the apps' icons the theme has is kept: a whole theme's
+                    // list of names is megabytes.
+                    move || {
+                        let all = themes::icon_names(&id);
+                        wanted.into_iter().filter(|n| all.contains(n)).collect::<HashSet<String>>()
+                    },
                     move |names| {
                         let names = Rc::new(names);
                         p.coverage.borrow_mut().insert(theme.id.clone(), names.clone());

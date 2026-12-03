@@ -212,11 +212,12 @@ impl CursorsPage {
 
         let p = self.clone();
         let id = theme.id.clone();
+        let target = (size * self.root.scale_factor()) as u32;
         spawn(
             move || {
                 cursors::STATES
                     .iter()
-                    .map(|(_, names)| cursors::load(&id, names))
+                    .map(|(_, names)| cursors::load(&id, names, target))
                     .collect::<Vec<_>>()
             },
             move |loaded| {
@@ -259,8 +260,7 @@ impl CursorsPage {
                 "Not in this theme; borrowed from the theme it falls back to",
             ));
         }
-        let target = (size * self.root.scale_factor()) as u32;
-        let frames = cursors::frames(&cursor, cursors::pick_size(&cursor, target));
+        let frames = cursors::frames(&cursor);
         if let Some((first, _)) = frames.first() {
             image.set_paintable(Some(first));
         }

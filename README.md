@@ -25,44 +25,40 @@ the app; they are moved to the trash.
 Lookbook is built from source on Arch Linux and Arch-based distros (EndeavourOS, CachyOS, Manjaro
 and others). It installs as a normal pacman package, so it uninstalls like any other.
 
-**1. Install git and the build tools** (most Arch installs already have them):
+**1. Install git and the build tools** (most Arch installs already have them, but plain Arch and
+Manjaro often don't have the build tools):
 
 ```bash
-sudo pacman -S --needed git base-devel
+sudo pacman -Syu --needed git base-devel
 ```
 
-**2. Download Lookbook:**
+This also brings your system up to date, which Arch expects before anything new is installed.
+
+**2. Download, build and install Lookbook:**
 
 ```bash
-git clone https://github.com/tatuvesa/lookbook.git
+git clone https://github.com/tatuvesa/lookbook.git ~/lookbook && cd ~/lookbook/arch && makepkg -si
 ```
 
-**3. Build and install it:**
-
-```bash
-cd lookbook/arch
-makepkg -si
-```
-
-This installs whatever is missing (including Rust, which is only needed for building), builds
-Lookbook, runs its tests, and then asks for your password to install the package. Building takes a
-few minutes. Then open **Lookbook** from your app launcher, or run `lookbook`.
+This downloads Lookbook into a `lookbook` folder in your home folder, installs whatever else it needs
+(including Rust, which is only needed for building), builds it, runs its tests, and then asks for your
+password to install the package. Building takes a few minutes. Then open **Lookbook** from your app
+launcher, or run `lookbook`.
 
 - If pacman asks which provider to use for `cargo`, pick `rust` (the default), unless you already
   use rustup.
 - To remove Rust again once Lookbook is built, use `makepkg -sir` instead of `makepkg -si`.
-- If you use rustup and the build says there is no default toolchain, run `rustup default stable`
-  first.
+- **Cannot find the fakeroot binary**: step 1 was skipped. Run it, then the update command below.
+- **destination path '…/lookbook' already exists**: it was downloaded before, maybe by an attempt
+  that failed. Run the update command below instead.
+- **Lookbook needs Rust 1.92 or newer**: your Rust is too old. With rustup, run
+  `rustup update stable`; otherwise update your system with `sudo pacman -Syu`. Then run the update
+  command below.
 
 ### Updating
 
-From the folder where you ran `git clone`:
-
 ```bash
-cd lookbook
-git pull
-cd arch
-makepkg -sif
+cd ~/lookbook && git pull && cd arch && makepkg -sif
 ```
 
 The `f` rebuilds even when the version number hasn't changed.
@@ -74,16 +70,18 @@ sudo pacman -R lookbook
 ```
 
 Themes you installed from the Explore page stay in `~/.local/share/icons`; delete them from
-Lookbook first if you want them gone too. You can also delete the cloned `lookbook` folder.
+Lookbook first if you want them gone too. You can also delete the downloaded folder with
+`rm -rf ~/lookbook`.
 
 ### Dependencies
 
-Everything is installed automatically by step 3, from the official Arch repositories:
+Step 1 installs the build tools; step 2 installs everything else, from the official Arch
+repositories:
 
 | Needed for | Packages |
 |---|---|
 | Running | `gtk4` (4.16 or newer), `libadwaita` (1.7 or newer), `glib2`, `pango`, `gsettings-desktop-schemas`, `adwaita-icon-theme`, `xz` |
-| Building | `cargo` (Rust). The Rust libraries Lookbook uses are downloaded by cargo during the build, at the exact versions in `Cargo.lock`. |
+| Building | `base-devel` (the C compiler, `pkg-config` and `fakeroot`), and `cargo`: Rust 1.92 or newer, from the `rust` package or rustup. The Rust libraries Lookbook uses are downloaded by cargo during the build, at the exact versions in `Cargo.lock`. |
 | Optional | `gtk-update-icon-cache`, which makes themes installed from the store load faster |
 
 The tools each desktop uses for changing themes (`plasma-apply-cursortheme`, `xfconf-query`,
@@ -92,13 +90,13 @@ The tools each desktop uses for changing themes (`plasma-apply-cursortheme`, `xf
 ### Installing just for your user
 
 `./install.sh`, run from the cloned folder, builds Lookbook and installs it into `~/.local` without
-sudo; `./install.sh uninstall` removes it. It needs Rust (`sudo pacman -S rust`), the build tools from
-step 1 and the packages in the Running row above. Lookbook doesn't update with your system this way; run `git pull` and
+sudo; `./install.sh uninstall` removes it. It needs Rust 1.92 or newer (`sudo pacman -S rust`), the
+build tools from step 1 and the packages in the Running row above. Lookbook doesn't update with your system this way; run `git pull` and
 `./install.sh` again.
 
 ### Other distros
 
-Not tested, but `./install.sh` should work anywhere with Rust, a C compiler, `pkg-config` and the
+Not tested, but `./install.sh` should work anywhere with Rust 1.92+, a C compiler, `pkg-config` and the
 development packages for GTK 4.16+ and libadwaita 1.7+ (for example `gtk4-devel libadwaita-devel`
 on Fedora, or `libgtk-4-dev libadwaita-1-dev` on Debian and Ubuntu).
 

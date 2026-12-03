@@ -335,15 +335,30 @@ impl ExplorePage {
 
         if !item.previews.is_empty() {
             let carousel = adw::Carousel::builder().height_request(400).spacing(12).build();
+            // Pictures are fetched as they come into view, plus the next one so it's ready,
+            // rather than all of them when the dialog opens.
+            let unloaded: Rc<RefCell<Vec<Option<(glib::WeakRef<gtk::Picture>, String)>>>> = Rc::default();
             for url in &item.previews {
                 let pic = gtk::Picture::builder()
                     .content_fit(gtk::ContentFit::Contain)
                     .can_shrink(true)
                     .hexpand(true)
                     .build();
-                load_picture(&pic, url.clone());
                 carousel.append(&pic);
+                unloaded.borrow_mut().push(Some((pic.downgrade(), url.clone())));
             }
+            let load_near = move |page: usize| {
+                for i in [page, page + 1] {
+                    let next = unloaded.borrow_mut().get_mut(i).and_then(Option::take);
+                    if let Some((pic, url)) = next {
+                        if let Some(pic) = pic.upgrade() {
+                            load_picture(&pic, url);
+                        }
+                    }
+                }
+            };
+            load_near(0);
+            carousel.connect_page_changed(move |_, page| load_near(page as usize));
             body.append(&carousel);
             if item.previews.len() > 1 {
                 let dots = adw::CarouselIndicatorDots::builder().carousel(&carousel).build();
@@ -439,9 +454,13 @@ impl ExplorePage {
                 }
                 let p = self.clone();
                 let (item_id, index) = (item.id.clone(), file.index);
-                let (dialog, toasts) = (dialog.clone(), toasts.clone());
+                // Weak, so the closed dialog and its pictures can be freed: the button
+                // lives inside the dialog, and a strong reference back would keep it alive.
+                let (dialog, toasts) = (dialog.downgrade(), toasts.downgrade());
                 button.connect_clicked(move |b| {
-                    p.install(b, item_id.clone(), index, dialog.clone(), toasts.clone())
+                    if let (Some(dialog), Some(toasts)) = (dialog.upgrade(), toasts.upgrade()) {
+                        p.install(b, item_id.clone(), index, &dialog, &toasts);
+                    }
                 });
                 row.add_suffix(&button);
                 list.append(&row);
@@ -484,12 +503,13 @@ impl ExplorePage {
         button: &gtk::Button,
         item_id: String,
         index: u32,
-        dialog: adw::Dialog,
-        toasts: adw::ToastOverlay,
+        dialog: &adw::Dialog,
+        toasts: &adw::ToastOverlay,
     ) {
         button.set_sensitive(false);
         button.set_label("Installing…");
-        let button = button.clone();
+        // Weak: the dialog may be closed, and freed, before the download finishes.
+        let (button, dialog, toasts) = (button.downgrade(), dialog.downgrade(), toasts.downgrade());
         let page = match self.kind.get() {
             Kind::Icons => "icons",
             Kind::Cursors => "cursors",
@@ -497,38 +517,49 @@ impl ExplorePage {
         let p = self.clone();
         spawn(
             move || store::install(&item_id, index),
-            move |res| match res {
-                Ok(ids) => {
-                    button.set_label("Installed");
-                    button.remove_css_class("suggested-action");
-                    p.state.refresh_themes();
-                    let title = if ids.len() == 1 {
-                        format!("Installed {}", ids[0])
-                    } else {
-                        format!("Installed {} themes: {}", ids.len(), ids.join(", "))
-                    };
-                    let toast = adw::Toast::builder()
-                        .title(glib::markup_escape_text(&title))
-                        .button_label("Show")
-                        .timeout(8)
-                        .build();
-                    let state = p.state.clone();
-                    let first = ids[0].clone();
-                    toast.connect_button_clicked(move |_| {
-                        dialog.close();
-                        state.show_theme(page, &first);
-                    });
-                    toasts.add_toast(toast);
-                }
-                Err(e) => {
-                    button.set_sensitive(true);
-                    button.set_label("Install");
-                    toasts.add_toast(
+            move |res| {
+                let toast = match res {
+                    Ok(ids) => {
+                        p.state.refresh_themes();
+                        if let Some(button) = button.upgrade() {
+                            button.set_label("Installed");
+                            button.remove_css_class("suggested-action");
+                        }
+                        let title = if ids.len() == 1 {
+                            format!("Installed {}", ids[0])
+                        } else {
+                            format!("Installed {} themes: {}", ids.len(), ids.join(", "))
+                        };
+                        let toast = adw::Toast::builder()
+                            .title(glib::markup_escape_text(&title))
+                            .button_label("Show")
+                            .timeout(8)
+                            .build();
+                        let state = p.state.clone();
+                        let first = ids[0].clone();
+                        toast.connect_button_clicked(move |_| {
+                            if let Some(dialog) = dialog.upgrade() {
+                                dialog.close();
+                            }
+                            state.show_theme(page, &first);
+                        });
+                        toast
+                    }
+                    Err(e) => {
+                        if let Some(button) = button.upgrade() {
+                            button.set_sensitive(true);
+                            button.set_label("Install");
+                        }
                         adw::Toast::builder()
                             .title(glib::markup_escape_text(&format!("Install failed: {e}")))
                             .timeout(10)
-                            .build(),
-                    );
+                            .build()
+                    }
+                };
+                // In the dialog while it is open, otherwise in the main window.
+                match toasts.upgrade().filter(|t| t.root().is_some()) {
+                    Some(toasts) => toasts.add_toast(toast),
+                    None => p.state.toasts.add_toast(toast),
                 }
             },
         );
