@@ -1,0 +1,97 @@
+use adw::prelude::*;
+use gtk::{gdk, gio};
+
+use super::{cursors_page, explore_page, icons_page, AppState, CSS};
+use crate::{desktop, themes};
+
+pub fn build(app: &adw::Application) {
+    if let Some(window) = app.active_window() {
+        window.present();
+        return;
+    }
+
+    let css = gtk::CssProvider::new();
+    css.load_from_string(CSS);
+    if let Some(display) = gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &css,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+
+    let desktop = desktop::detect();
+    let toasts = adw::ToastOverlay::new();
+    let stack = adw::ViewStack::new();
+    let state = AppState::new(
+        themes::discover(),
+        themes::installed_apps(),
+        desktop,
+        desktop::current(desktop),
+        toasts.clone(),
+        stack.clone(),
+    );
+
+    stack.add_titled_with_icon(&icons_page::build(&state), Some("icons"), "Icons", "view-grid-symbolic");
+    stack.add_titled_with_icon(&cursors_page::build(&state), Some("cursors"), "Cursors", "input-mouse-symbolic");
+    stack.add_titled_with_icon(&explore_page::build(&state), Some("explore"), "Explore", "system-search-symbolic");
+
+    let switcher = adw::ViewSwitcher::builder()
+        .stack(&stack)
+        .policy(adw::ViewSwitcherPolicy::Wide)
+        .build();
+    let header = adw::HeaderBar::builder().title_widget(&switcher).build();
+    header.pack_start(
+        &gtk::Label::builder()
+            .label(desktop.label())
+            .css_classes(["dim-label", "caption"])
+            .tooltip_text(format!(
+                "Themes are applied the way {} expects. Set LOOKBOOK_DESKTOP to override.",
+                desktop.label()
+            ))
+            .margin_start(6)
+            .build(),
+    );
+    toasts.set_child(Some(&stack));
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&header);
+    toolbar.set_content(Some(&toasts));
+
+    let window = adw::ApplicationWindow::builder()
+        .application(app)
+        .title("Lookbook")
+        .default_width(1200)
+        .default_height(820)
+        .content(&toolbar)
+        .build();
+
+    // Notice theme changes made elsewhere: right away where gsettings is used, and
+    // whenever the window comes back into focus everywhere else.
+    let schema = gio::SettingsSchemaSource::default()
+        .and_then(|s| s.lookup("org.gnome.desktop.interface", true));
+    if schema.is_some() {
+        let settings = gio::Settings::new("org.gnome.desktop.interface");
+        let s = state.clone();
+        settings.connect_changed(None, move |_, key| {
+            if matches!(key, "icon-theme" | "cursor-theme" | "cursor-size") {
+                s.refresh_current();
+            }
+        });
+        // Signals only arrive for keys that were read while connected.
+        for key in ["icon-theme", "cursor-theme", "cursor-size"] {
+            let _ = settings.value(key);
+        }
+        // Keep the settings object (and its signal) alive with the window.
+        let keep = std::cell::RefCell::new(Some(settings));
+        window.connect_destroy(move |_| drop(keep.borrow_mut().take()));
+    }
+    {
+        let s = state.clone();
+        window.connect_is_active_notify(move |w| {
+            if w.is_active() {
+                s.refresh_current();
+            }
+        });
+    }
+    window.present();
+}

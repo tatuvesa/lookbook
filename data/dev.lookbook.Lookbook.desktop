@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Lookbook
+Comment=Switch, preview and discover icon and cursor themes
+Exec=lookbook
+Icon=dev.lookbook.Lookbook
+Terminal=false
+Categories=Settings;DesktopSettings;GTK;
+Keywords=icons;cursor;theme;appearance;
+StartupNotify=true
+StartupWMClass=dev.lookbook.Lookbook

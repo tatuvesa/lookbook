@@ -1,0 +1,175 @@
+# Lookbook
+
+A small GTK4 / libadwaita app (Rust) for switching icon and cursor themes, with a store to find new ones.
+
+- **Icons**: every installed icon theme, with a preview of folders, file types, system icons and your own apps.
+  Apps the theme has no icon for are dimmed, and the page shows how many of your apps it covers.
+- **Cursors**: every installed cursor theme, with animated previews of 13 cursor states.
+  Hover a preview to try the real cursor. Pick a size and apply.
+- **Explore**: browse icon and cursor themes from the Pling store (gnome-look.org) and install them
+  into `~/.local/share/icons` with one click. No sudo needed.
+
+Themes you installed yourself (anything in `~/.local/share/icons` or `~/.icons`) can be removed from
+the app; they are moved to the trash.
+
+## Install
+
+Lookbook is built from source on Arch Linux and Arch-based distros (EndeavourOS, CachyOS, Manjaro
+and others). It installs as a normal pacman package, so it uninstalls like any other.
+
+**1. Install git and the build tools** (most Arch installs already have them):
+
+```bash
+sudo pacman -S --needed git base-devel
+```
+
+**2. Download Lookbook:**
+
+```bash
+git clone https://github.com/tatuvesa/lookbook.git
+```
+
+**3. Build and install it:**
+
+```bash
+cd lookbook/arch
+makepkg -si
+```
+
+This installs whatever is missing (including Rust, which is only needed for building), builds
+Lookbook, runs its tests, and then asks for your password to install the package. Building takes a
+few minutes. Then open **Lookbook** from your app launcher, or run `lookbook`.
+
+- If pacman asks which provider to use for `cargo`, pick `rust` (the default), unless you already
+  use rustup.
+- To remove Rust again once Lookbook is built, use `makepkg -sir` instead of `makepkg -si`.
+- If you use rustup and the build says there is no default toolchain, run `rustup default stable`
+  first.
+
+### Updating
+
+From the folder where you ran `git clone`:
+
+```bash
+cd lookbook
+git pull
+cd arch
+makepkg -sif
+```
+
+The `f` rebuilds even when the version number hasn't changed.
+
+### Uninstalling
+
+```bash
+sudo pacman -R lookbook
+```
+
+Themes you installed from the Explore page stay in `~/.local/share/icons`; delete them from
+Lookbook first if you want them gone too. You can also delete the cloned `lookbook` folder.
+
+### Dependencies
+
+Everything is installed automatically by step 3, from the official Arch repositories:
+
+| Needed for | Packages |
+|---|---|
+| Running | `gtk4` (4.16 or newer), `libadwaita` (1.7 or newer), `glib2`, `pango`, `gsettings-desktop-schemas`, `adwaita-icon-theme`, `xz` |
+| Building | `cargo` (Rust). The Rust libraries Lookbook uses are downloaded by cargo during the build, at the exact versions in `Cargo.lock`. |
+| Optional | `gtk-update-icon-cache`, which makes themes installed from the store load faster |
+
+The tools each desktop uses for changing themes (`plasma-apply-cursortheme`, `xfconf-query`,
+`hyprctl` and so on) come with that desktop; Lookbook only uses the ones it finds.
+
+### Installing just for your user
+
+`./install.sh`, run from the cloned folder, builds Lookbook and installs it into `~/.local` without
+sudo; `./install.sh uninstall` removes it. It needs Rust (`sudo pacman -S rust`), the build tools from
+step 1 and the packages in the Running row above. Lookbook doesn't update with your system this way; run `git pull` and
+`./install.sh` again.
+
+### Other distros
+
+Not tested, but `./install.sh` should work anywhere with Rust, a C compiler, `pkg-config` and the
+development packages for GTK 4.16+ and libadwaita 1.7+ (for example `gtk4-devel libadwaita-devel`
+on Fedora, or `libgtk-4-dev libadwaita-1-dev` on Debian and Ubuntu).
+
+### If a theme doesn't apply
+
+Run `lookbook --info`. It shows which desktop Lookbook detected and which icon and cursor themes are
+active. Some desktops only show a new cursor after logging out and back in; Lookbook says so when it
+applies one (see [Supported desktops](#supported-desktops)). If the detection is wrong, start it with
+`LOOKBOOK_DESKTOP` set, as described there.
+
+## Supported desktops
+
+The desktop is detected at startup and shown at the top left of the window. Applying a theme always
+updates the shared places most apps read (gsettings, GTK 3/4 `settings.ini`, qt5ct/qt6ct when present,
+and `~/.icons/default` for cursors), then whatever the desktop itself uses:
+
+| Desktop | Icons | Cursors |
+|---|---|---|
+| DankMaterialShell | `dms ipc` (DMS then updates everything else) | DMS `settings.json`, which DMS watches |
+| GNOME, Budgie, Pantheon | gsettings | gsettings |
+| KDE Plasma | `plasma-changeicons` | `plasma-apply-cursortheme`, size in `kcminputrc` |
+| Xfce | xfconf | xfconf |
+| Cinnamon | `org.cinnamon.desktop.interface` | same |
+| MATE | `org.mate.interface` | `org.mate.peripherals-mouse` |
+| COSMIC | its `icon_theme` file | shared places (after re-login) |
+| Hyprland | shared places | `hyprctl setcursor` |
+| Sway | shared places | `swaymsg seat * xcursor_theme` |
+| niri, others | shared places | shared places (after re-login) |
+
+If a Hyprland, Sway or niri config file pins a different cursor theme (for example
+`env = XCURSOR_THEME,…`), Lookbook applies the change and tells you which line will undo it at the
+next login; it doesn't edit those files.
+
+Plasma refuses cursor themes marked hidden (Adwaita is one) in its own tool; Lookbook then saves the
+choice in Plasma's config, and it shows after logging out and back in.
+
+`LOOKBOOK_DESKTOP=kde` (or gnome, xfce, cinnamon, mate, cosmic, hyprland, sway, niri, dms, other)
+overrides the detection.
+
+## Command line
+
+```bash
+lookbook --info                     # detected desktop and active themes
+lookbook --list                     # installed themes
+lookbook --set-icons Papirus-Dark
+lookbook --set-cursor Bibata-Modern-Ice 32
+```
+
+`lookbook --info` is the first thing to check when something doesn't apply on a friend's setup.
+
+## Tests
+
+```bash
+cargo test                          # unit tests, plus each desktop backend in a sandbox
+tests/arch-container-test.sh        # fresh Arch in a rootless container: makepkg, then real
+                                    # GNOME, Cinnamon, MATE, Xfce and Plasma tools (31 checks)
+tests/arch-container-test.sh clean  # delete the container (several GB)
+```
+
+The container test needs no sudo or Docker, only util-linux `unshare` and a `/etc/subuid` entry
+(Arch creates one for every user). It downloads the official Arch bootstrap image and checks its
+signature against the Arch keyring.
+
+## Files
+
+| Path | Purpose |
+|---|---|
+| `src/desktop.rs` | Desktop detection, reading and applying themes per desktop |
+| `src/themes.rs` | Finding installed themes, icon coverage of installed apps |
+| `src/cursors.rs` | Reading XCursor files for previews |
+| `src/store.rs` | Store API, downloads, safe extraction and install |
+| `src/cli.rs` | Command-line options |
+| `src/ui/` | The window and the three pages |
+| `arch/PKGBUILD` | Arch package (in its own folder, since makepkg uses `./src` as scratch space) |
+
+Store installs are recorded in `~/.local/share/lookbook/installed.json`; preview images are cached in
+`~/.cache/lookbook`.
+
+## License
+
+Lookbook is free software under the [GNU General Public License v3.0 or later](LICENSE): you can
+use, share, change and fork it, as long as what you share stays under the same license.

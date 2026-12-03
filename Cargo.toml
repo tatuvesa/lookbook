@@ -1,0 +1,22 @@
+[package]
+name = "lookbook"
+version = "0.1.0"
+edition = "2024"
+description = "Switch, preview and discover icon and cursor themes"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/tatuvesa/lookbook"
+
+[dependencies]
+adw = { version = "0.9.2", package = "libadwaita", features = ["v1_7"] }
+bzip2 = "0.6.1"
+dirs = "7.0.0"
+flate2 = "1.1.11"
+gtk = { version = "0.11.5", package = "gtk4", features = ["v4_16"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tar = "0.4.46"
+ureq = { version = "2", features = ["json"] }
+xcursor = "0.3.12"
+xz2 = "0.1.7"
+zip = "9.9.0"
+zstd = "0.14.5"

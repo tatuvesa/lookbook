@@ -1,0 +1,39 @@
+# Builds Lookbook from the project folder this file sits in. From this folder, run:
+#   makepkg -si
+# It lives in its own folder because makepkg uses ./src and ./pkg next to the PKGBUILD as
+# scratch space, and the project's Rust code is in src/.
+pkgname=lookbook
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Switch, preview and discover icon and cursor themes"
+arch=('x86_64' 'aarch64')
+url="https://github.com/tatuvesa/lookbook"
+license=('GPL-3.0-or-later')
+# Arch's gtk4 and libadwaita carry epoch 1, so the minimums need it too.
+depends=('gtk4>=1:4.16' 'libadwaita>=1:1.7' 'glib2' 'pango' 'gsettings-desktop-schemas'
+         'adwaita-icon-theme' 'xz' 'gcc-libs' 'glibc')
+makedepends=('cargo')
+optdepends=('gtk-update-icon-cache: faster loading of themes installed from the store')
+options=('!lto' '!debug')
+
+build() {
+  cd "$startdir/.."
+  export CARGO_TARGET_DIR="$srcdir/target"
+  cargo build --release --locked
+}
+
+check() {
+  cd "$startdir/.."
+  export CARGO_TARGET_DIR="$srcdir/target"
+  cargo test --release --locked
+}
+
+package() {
+  cd "$startdir/.."
+  install -Dm755 "$srcdir/target/release/lookbook" "$pkgdir/usr/bin/lookbook"
+  install -Dm644 data/dev.lookbook.Lookbook.desktop \
+    "$pkgdir/usr/share/applications/dev.lookbook.Lookbook.desktop"
+  install -Dm644 data/dev.lookbook.Lookbook.svg \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/dev.lookbook.Lookbook.svg"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/lookbook/README.md"
+}
