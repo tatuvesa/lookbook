@@ -7,7 +7,7 @@ A small GTK4 / libadwaita app (Rust) for switching icon and cursor themes, with 
 - **Cursors**: every installed cursor theme, with animated previews of 13 cursor states.
   Hover a preview to try the real cursor. Pick a size and apply.
 - **Explore**: browse icon and cursor themes from the Pling store (gnome-look.org) and install them
-  into `~/.local/share/icons` with one click. No sudo needed.
+  into `~/.local/share/icons` with one click.
 
 | Icons | Cursors | Explore |
 |---|---|---|
