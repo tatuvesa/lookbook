@@ -63,10 +63,15 @@ else
             fix=$($arch && echo "sudo pacman -S --needed $pkg" ||
                 echo "install $fedora (Fedora) or $debian (Debian, Ubuntu); it must be $min or newer")
         elif ! "$pc" --exists "$module" 2>/dev/null; then
-            # Installed, but something it needs is missing; pkg-config's last line names it.
-            what="$name $version is installed, but not everything it needs: ${errors##*$'\n'}"
-            fix=$($arch && echo "sudo pacman -S $pkg (reinstalling brings back what it needs)" ||
-                echo "install the package named above")
+            # Installed, but a library its pkg-config file asks for isn't, e.g. "Package
+            # 'ministream', required by 'libadwaita-1', not found" with a patched libadwaita
+            # that bundles its own copy. Installing that one is the fix; reinstalling this one
+            # would swap a patched build for the stock one.
+            missing=$(sed -n "s/^Package '\([^']*\)', required by .*/\1/p" <<<"$errors" | head -n1)
+            missing=${missing:-a library it needs}
+            what="$name $version is installed, but $missing, which it needs, isn't."
+            fix=$($arch && echo "sudo pacman -S --needed $missing" ||
+                echo "install the package that provides $missing.pc")
         else
             what="$name $version is installed, but Lookbook needs $min or newer."
             fix=$($arch && echo "sudo pacman -Syu" ||

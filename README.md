@@ -53,6 +53,10 @@ launcher, or run `lookbook`.
   that failed. Run the update command below instead.
 - **Lookbook can't be built yet**: something is missing or too old. The lines under it say what,
   and give the command that fixes it. Run that, then the update command below.
+- **Package 'ministream', required by 'libadwaita-1', not found**: your libadwaita is a build that
+  carries its own copy of ministream (such as `libadwaita-without-adwaita-git` from the AUR). Run
+  `sudo pacman -S --needed ministream`, then the update command below. Newer copies of Lookbook
+  install it for you.
 - **The file `libadwaita-1.pc` needs to be installed** (or another `.pc` file), from an older copy
   of Lookbook or from running `cargo` yourself: this message is misleading, and often appears when
   the library is installed but too old, or something it needs is missing. Run

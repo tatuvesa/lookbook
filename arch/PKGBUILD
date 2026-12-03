@@ -14,6 +14,12 @@ license=('GPL-3.0-or-later')
 depends=('gtk4>=1:4.16' 'libadwaita>=1:1.7' 'glib2' 'pango' 'gsettings-desktop-schemas'
          'adwaita-icon-theme' 'xz' 'gcc-libs' 'glibc')
 makedepends=('cargo')
+# libadwaita 1.10's pkg-config file also asks for ministream's. The repo's libadwaita brings
+# ministream along, but builds that bundle their own copy (libadwaita-without-adwaita-git from
+# the AUR) don't, and the build then reports libadwaita itself as missing.
+if /usr/bin/pkg-config --print-requires-private libadwaita-1 2>/dev/null | grep -qE '^ministream( |$)'; then
+  makedepends+=('ministream')
+fi
 optdepends=('gtk-update-icon-cache: faster loading of themes installed from the store')
 options=('!lto' '!debug')
 
