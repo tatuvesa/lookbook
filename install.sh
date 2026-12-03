@@ -15,10 +15,7 @@ if [[ "${1:-}" == "uninstall" ]]; then
     exit 0
 fi
 
-if ! command -v cargo >/dev/null; then
-    echo "Rust is needed to build Lookbook. On Arch, install it with: sudo pacman -S rust" >&2
-    exit 1
-fi
+./check-deps.sh
 cargo build --release --locked
 install -Dm755 target/release/lookbook "$BIN"
 install -Dm644 data/dev.lookbook.Lookbook.svg "$ICON"

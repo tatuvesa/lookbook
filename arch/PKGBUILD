@@ -17,30 +17,27 @@ makedepends=('cargo')
 optdepends=('gtk-update-icon-cache: faster loading of themes installed from the store')
 options=('!lto' '!debug')
 
+# Use rustup's stable toolchain when rustup is how Rust is installed (rustup fetches it if none
+# is set up yet), and the system's pkg-config even when Homebrew or conda put their own first.
+_lookbook_env() {
+  export RUSTUP_TOOLCHAIN=stable PKG_CONFIG=/usr/bin/pkg-config CARGO_TARGET_DIR="$srcdir/target"
+}
+
 prepare() {
-  # rustup users get its stable toolchain, installed if they have none set up yet.
-  export RUSTUP_TOOLCHAIN=stable
-  # Say how to fix an old Rust here, instead of failing halfway through the build.
-  local need have
-  need=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' "$startdir/../Cargo.toml")
-  have=$(rustc --version 2>/dev/null | cut -d' ' -f2)
-  if [[ -z $have ]] || (( $(vercmp "$have" "$need") < 0 )); then
-    error "Lookbook needs Rust $need or newer, and this system has ${have:-none that works}."
-    plain "If you use rustup: rustup update stable"
-    plain "Otherwise update your system: sudo pacman -Syu"
-    return 1
-  fi
+  _lookbook_env
+  # Explains anything missing or too old now, instead of failing deep inside the build.
+  "$startdir/../check-deps.sh"
 }
 
 build() {
   cd "$startdir/.."
-  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR="$srcdir/target"
+  _lookbook_env
   cargo build --release --locked
 }
 
 check() {
   cd "$startdir/.."
-  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR="$srcdir/target"
+  _lookbook_env
   cargo test --release --locked
 }
 

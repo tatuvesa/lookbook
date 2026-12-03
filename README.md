@@ -51,9 +51,12 @@ launcher, or run `lookbook`.
 - **Cannot find the fakeroot binary**: step 1 was skipped. Run it, then the update command below.
 - **destination path '…/lookbook' already exists**: it was downloaded before, maybe by an attempt
   that failed. Run the update command below instead.
-- **Lookbook needs Rust 1.92 or newer**: your Rust is too old. With rustup, run
-  `rustup update stable`; otherwise update your system with `sudo pacman -Syu`. Then run the update
-  command below.
+- **Lookbook can't be built yet**: something is missing or too old. The lines under it say what,
+  and give the command that fixes it. Run that, then the update command below.
+- **The file `libadwaita-1.pc` needs to be installed** (or another `.pc` file), from an older copy
+  of Lookbook or from running `cargo` yourself: this message is misleading, and often appears when
+  the library is installed but too old, or something it needs is missing. Run
+  `~/lookbook/check-deps.sh` to see which, and how to fix it.
 
 ### Updating
 
@@ -91,14 +94,17 @@ The tools each desktop uses for changing themes (`plasma-apply-cursortheme`, `xf
 
 `./install.sh`, run from the cloned folder, builds Lookbook and installs it into `~/.local` without
 sudo; `./install.sh uninstall` removes it. It needs Rust 1.92 or newer (`sudo pacman -S rust`), the
-build tools from step 1 and the packages in the Running row above. Lookbook doesn't update with your system this way; run `git pull` and
-`./install.sh` again.
+build tools from step 1 and the packages in the Running row above, and it doesn't install them: it
+checks for them first and says what to install. Lookbook doesn't update with your system this way;
+run `git pull` and `./install.sh` again.
 
 ### Other distros
 
 Not tested, but `./install.sh` should work anywhere with Rust 1.92+, a C compiler, `pkg-config` and the
 development packages for GTK 4.16+ and libadwaita 1.7+ (for example `gtk4-devel libadwaita-devel`
-on Fedora, or `libgtk-4-dev libadwaita-1-dev` on Debian and Ubuntu).
+on Fedora, or `libgtk-4-dev libadwaita-1-dev` on Debian and Ubuntu). libadwaita 1.7 arrived with
+GNOME 48, so older releases (Ubuntu 24.04 and Linux Mint 22, for example) can't build Lookbook.
+`./check-deps.sh` says what is missing.
 
 ### If a theme doesn't apply
 
@@ -196,6 +202,7 @@ are used otherwise. Use `prefer-light` for the light versions.
 | `src/settings.rs` | Preferences, saved in `~/.config/lookbook/settings.json` |
 | `src/ui/` | The window, the three pages and the preferences dialog |
 | `arch/PKGBUILD` | Arch package (in its own folder, since makepkg uses `./src` as scratch space) |
+| `check-deps.sh` | Checks the build tools and libraries before building; run by the PKGBUILD and `install.sh` |
 
 Store installs are recorded in `~/.local/share/lookbook/installed.json`; preview images are cached in
 `~/.cache/lookbook`.
