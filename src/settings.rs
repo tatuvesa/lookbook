@@ -73,6 +73,13 @@ pub struct Settings {
     pub cursor_preview_size: PreviewSize,
     pub animate_cursors: bool,
     pub show_apps: bool,
+    /// Use `window_corner_radius` for the window's corners instead of libadwaita's.
+    pub custom_window_corners: bool,
+    pub window_corner_radius: u32,
+    /// Use `corner_radius` for corners inside the app (buttons, cards, dialogs…).
+    pub custom_corners: bool,
+    /// Corner radius of buttons; everything else is scaled to match.
+    pub corner_radius: u32,
     pub start_page: StartPage,
     pub last_page: String,
     /// Desktop to apply themes for, by the names `LOOKBOOK_DESKTOP` takes. Empty means
@@ -88,6 +95,10 @@ impl Default for Settings {
             cursor_preview_size: PreviewSize::Medium,
             animate_cursors: true,
             show_apps: true,
+            custom_window_corners: false,
+            window_corner_radius: 15,
+            custom_corners: false,
+            corner_radius: 9,
             start_page: StartPage::Icons,
             last_page: "icons".into(),
             desktop: String::new(),
@@ -125,6 +136,14 @@ impl Settings {
         fs::rename(&tmp, &path).map_err(|e| e.to_string())
     }
 
+    /// Custom radii for the window and for the inside of the app, where switched on.
+    pub fn corners(&self) -> (Option<u32>, Option<u32>) {
+        (
+            self.custom_window_corners.then_some(self.window_corner_radius),
+            self.custom_corners.then_some(self.corner_radius),
+        )
+    }
+
     /// The desktop chosen in the settings, if one was.
     pub fn desktop_override(&self) -> Option<Desktop> {
         Desktop::from_name(&self.desktop)
@@ -146,6 +165,7 @@ mod tests {
         assert_eq!(s.appearance, Appearance::Dark);
         assert_eq!(s.icon_preview_size, PreviewSize::Medium);
         assert!(s.animate_cursors && s.show_apps);
+        assert_eq!(s.corners(), (None, None));
         assert_eq!(s.desktop_override(), None);
 
         let s = Settings { desktop: "kde".into(), ..Settings::default() };

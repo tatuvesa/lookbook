@@ -2,6 +2,7 @@ pub mod cursors_page;
 pub mod explore_page;
 pub mod icons_page;
 mod preferences;
+pub mod rounding;
 mod screenshot;
 pub mod theme_list;
 pub mod thumb;
@@ -86,6 +87,8 @@ impl AppState {
             self.toast(&format!("Couldn't save the settings: {e}"));
         }
         apply_appearance(new.appearance);
+        let (window, inside) = new.corners();
+        rounding::apply(window, inside);
         let desktop = new.desktop_override().unwrap_or(self.detected);
         if self.desktop.replace(desktop) != desktop {
             self.refresh_current();

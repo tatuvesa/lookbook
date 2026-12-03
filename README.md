@@ -8,7 +8,8 @@ A small GTK4 / libadwaita app (Rust) for switching icon and cursor themes, with 
   Hover a preview to try the real cursor. Pick a size and apply.
 - **Explore**: browse icon and cursor themes from the Pling store (gnome-look.org) and install them
   into `~/.local/share/icons` with one click.
-- **Preferences** (the gear button, or Ctrl+,): light, dark or system style, preview sizes, cursor
+- **Preferences** (the gear button, or Ctrl+,): light, dark or system style, custom corner rounding
+  (square to extra round, for the window and for everything inside it), preview sizes, cursor
   animation, which page to open on, and which desktop to apply themes for.
 
 | Icons | Cursors | Explore |

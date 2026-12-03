@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 
+use super::rounding::{STOCK_RADIUS, STOCK_WINDOW_RADIUS};
 use super::{spawn, AppState};
 use crate::desktop::Desktop;
 use crate::settings::{Appearance, PreviewSize, StartPage};
@@ -32,6 +33,24 @@ pub fn present(state: &Rc<AppState>, parent: &impl IsA<gtk::Widget>) {
 
     let look = adw::PreferencesGroup::builder().title("Appearance").build();
     look.add(&toggle_row("Style", None, APPEARANCES, s.appearance, state, |s, v| s.appearance = v));
+    look.add(&corner_row(
+        "Custom window corners",
+        "Round or square off the corners of Lookbook's window",
+        (s.custom_window_corners, s.window_corner_radius),
+        (40, STOCK_WINDOW_RADIUS),
+        state,
+        |s, on| s.custom_window_corners = on,
+        |s, r| s.window_corner_radius = r,
+    ));
+    look.add(&corner_row(
+        "Custom corners inside the app",
+        "Buttons, cards, menus and dialogs like this one; the rest scales to match",
+        (s.custom_corners, s.corner_radius),
+        (24, STOCK_RADIUS),
+        state,
+        |s, on| s.custom_corners = on,
+        |s, r| s.corner_radius = r,
+    ));
     page.add(&look);
 
     let previews = adw::PreferencesGroup::builder().title("Previews").build();
@@ -189,6 +208,59 @@ fn toggle_row<T: Copy + PartialEq + 'static>(
         row.set_subtitle(sub);
     }
     row.add_suffix(&group);
+    row
+}
+
+/// A switch that reveals a corner radius setting with − and + buttons.
+fn corner_row(
+    title: &str,
+    subtitle: &str,
+    (on, radius): (bool, u32),
+    (max, default): (u32, u32),
+    state: &Rc<AppState>,
+    set_on: impl Fn(&mut crate::settings::Settings, bool) + 'static,
+    set_radius: impl Fn(&mut crate::settings::Settings, u32) + 'static,
+) -> adw::ExpanderRow {
+    let row = adw::ExpanderRow::builder()
+        .title(title)
+        .subtitle(subtitle)
+        .show_enable_switch(true)
+        .enable_expansion(on)
+        .expanded(on)
+        .build();
+    let spin = adw::SpinRow::with_range(0.0, max as f64, 1.0);
+    spin.set_title("Corner radius");
+    spin.set_subtitle(&format!("In pixels. 0 is square; the default is {default}"));
+    spin.set_value(radius.min(max) as f64);
+    let reset = gtk::Button::builder()
+        .icon_name("edit-undo-symbolic")
+        .tooltip_text(format!("Back to {default}"))
+        .valign(gtk::Align::Center)
+        .css_classes(["flat"])
+        .build();
+    {
+        let spin = spin.clone();
+        reset.connect_clicked(move |_| spin.set_value(default as f64));
+    }
+    spin.add_suffix(&reset);
+    row.add_row(&spin);
+    {
+        let state = state.clone();
+        row.connect_enable_expansion_notify(move |r| {
+            let on = r.enables_expansion();
+            if on {
+                r.set_expanded(true);
+            }
+            state.update_settings(|s| set_on(s, on));
+        });
+    }
+    {
+        let state = state.clone();
+        spin.connect_value_notify(move |sp| {
+            let radius = sp.value().round().max(0.0) as u32;
+            state.update_settings(|s| set_radius(s, radius));
+        });
+    }
     row
 }
 

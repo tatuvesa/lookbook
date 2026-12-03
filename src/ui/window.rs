@@ -23,6 +23,8 @@ pub fn build(app: &adw::Application) {
 
     let settings = Settings::load();
     apply_appearance(settings.appearance);
+    let (window_corners, corners) = settings.corners();
+    super::rounding::apply(window_corners, corners);
     let detected = desktop::detect();
     let desktop = settings.desktop_override().unwrap_or(detected);
     let toasts = adw::ToastOverlay::new();
