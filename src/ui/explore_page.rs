@@ -7,7 +7,7 @@ use adw::prelude::*;
 use gtk::glib;
 
 use super::thumb::Thumb;
-use super::{load_picture, spawn, AppState};
+use super::{load_picture, spawn, trim_memory_soon, AppState};
 use crate::store::{self, Item, Kind, Sort};
 
 const SORTS: &[(Sort, &str)] = &[
@@ -213,6 +213,7 @@ impl ExplorePage {
         self.items.borrow_mut().clear();
         self.badges.borrow_mut().clear();
         self.flow.remove_all();
+        trim_memory_soon();
         self.view.set_visible_child_name("loading");
         self.load_page();
     }
@@ -495,6 +496,8 @@ impl ExplorePage {
         toolbar.add_top_bar(&adw::HeaderBar::new());
         toolbar.set_content(Some(&toasts));
         dialog.set_child(Some(&toolbar));
+        // Its pictures are freed once it closes.
+        dialog.connect_closed(|_| trim_memory_soon());
         dialog.present(Some(&self.root));
     }
 

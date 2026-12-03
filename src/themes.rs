@@ -141,32 +141,33 @@ pub fn find_theme_dir(id: &str) -> Option<PathBuf> {
         .find(|p| p.is_dir())
 }
 
-/// Every icon name a theme provides, including the themes it inherits from,
-/// except the generic `hicolor` fallback. Used to work out app coverage.
-pub fn icon_names(id: &str) -> HashSet<String> {
-    let mut names = HashSet::new();
+/// Which of `wanted` (icon names) a theme provides, including the themes it inherits from,
+/// except the generic `hicolor` fallback. Used to work out app coverage. Only the wanted
+/// names are kept: a whole theme can have tens of thousands.
+pub fn icons_among(id: &str, wanted: &HashSet<String>) -> HashSet<String> {
+    let mut found = HashSet::new();
     let mut visited = HashSet::new();
-    collect_names(id, &mut names, &mut visited);
-    names
+    collect_names(id, wanted, &mut found, &mut visited);
+    found
 }
 
-fn collect_names(id: &str, names: &mut HashSet<String>, visited: &mut HashSet<String>) {
+fn collect_names(id: &str, wanted: &HashSet<String>, found: &mut HashSet<String>, visited: &mut HashSet<String>) {
     if id == "hicolor" || !visited.insert(id.to_string()) {
         return;
     }
     let Some(dir) = find_theme_dir(id) else { return };
     let root = dir.canonicalize().unwrap_or_else(|_| dir.clone());
-    walk_icons(&dir, &root, names, 0);
+    walk_icons(&dir, &root, wanted, found, 0);
     if let Some(index) = read_index(&dir) {
         if let Some(parents) = index.get("Inherits") {
             for parent in parents.split(',') {
-                collect_names(parent.trim(), names, visited);
+                collect_names(parent.trim(), wanted, found, visited);
             }
         }
     }
 }
 
-fn walk_icons(dir: &Path, root: &Path, names: &mut HashSet<String>, depth: u32) {
+fn walk_icons(dir: &Path, root: &Path, wanted: &HashSet<String>, found: &mut HashSet<String>, depth: u32) {
     if depth > 6 {
         return;
     }
@@ -175,19 +176,21 @@ fn walk_icons(dir: &Path, root: &Path, names: &mut HashSet<String>, depth: u32) 
         let Ok(ft) = entry.file_type() else { continue };
         let path = entry.path();
         if ft.is_dir() {
-            walk_icons(&path, root, names, depth + 1);
+            walk_icons(&path, root, wanted, found, depth + 1);
         } else if ft.is_symlink() && path.is_dir() {
             // Links inside the theme (e.g. 48x48@2x -> 48x48) only duplicate content, but
             // some themes link whole folders to a sibling theme (Colloid -> Colloid-Light).
             if path.canonicalize().is_ok_and(|t| !t.starts_with(root)) {
-                walk_icons(&path, root, names, depth + 1);
+                walk_icons(&path, root, wanted, found, depth + 1);
             }
         } else if matches!(
             path.extension().and_then(|e| e.to_str()),
             Some("svg" | "png" | "xpm")
         ) {
             if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-                names.insert(stem.to_string());
+                if wanted.contains(stem) && !found.contains(stem) {
+                    found.insert(stem.to_string());
+                }
             }
         }
     }

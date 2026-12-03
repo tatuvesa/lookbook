@@ -11,7 +11,7 @@ pub mod window;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
@@ -202,6 +202,66 @@ pub fn apply_appearance(appearance: Appearance) {
         Appearance::System => adw::ColorScheme::Default,
         Appearance::Light => adw::ColorScheme::ForceLight,
         Appearance::Dark => adw::ColorScheme::ForceDark,
+    });
+}
+
+/// How long a list selection has to rest before a theme that was only passed over is drawn.
+const SETTLE: Duration = Duration::from_millis(200);
+
+/// Drawing a theme's previews loads a hundred or more icons, so when the selection moves
+/// faster than anyone could look at them (an arrow key held down, quick clicks down the
+/// list), only the theme it stops on is drawn. A selection on its own is drawn at once.
+#[derive(Default)]
+pub struct Settle {
+    last: Cell<Option<Instant>>,
+    pending: RefCell<Option<glib::SourceId>>,
+}
+
+impl Settle {
+    pub fn run(self: &Rc<Self>, f: impl FnOnce() + 'static) {
+        let now = Instant::now();
+        let quick = self.last.replace(Some(now)).is_some_and(|t| now - t < SETTLE);
+        if let Some(id) = self.pending.take() {
+            id.remove();
+        }
+        if !quick {
+            f();
+            return;
+        }
+        let this = self.clone();
+        let id = glib::timeout_add_local_once(SETTLE, move || {
+            this.pending.take();
+            f();
+        });
+        *self.pending.borrow_mut() = Some(id);
+    }
+}
+
+#[cfg(target_env = "gnu")]
+unsafe extern "C" {
+    fn malloc_trim(pad: usize) -> i32;
+}
+
+/// Hands memory back to the system a couple of seconds after the last call. glibc keeps
+/// freed memory for reuse, so after browsing themes much of the app's memory can be free
+/// yet still counted against it until it is trimmed.
+pub fn trim_memory_soon() {
+    thread_local! {
+        static PENDING: RefCell<Option<glib::SourceId>> = const { RefCell::new(None) };
+    }
+    PENDING.with(|pending| {
+        if let Some(id) = pending.take() {
+            id.remove();
+        }
+        let id = glib::timeout_add_local_once(Duration::from_secs(2), || {
+            PENDING.with(|p| p.take());
+            // SAFETY: malloc_trim only releases free memory; it's safe to call at any time.
+            #[cfg(target_env = "gnu")]
+            unsafe {
+                malloc_trim(0);
+            }
+        });
+        *pending.borrow_mut() = Some(id);
     });
 }
 

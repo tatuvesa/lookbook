@@ -7,7 +7,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 
 use super::theme_list::{ListEntry, ThemeList};
-use super::{preview_grid, preview_tile, section_label, spawn, AppState, ThemeHeader};
+use super::{preview_grid, preview_tile, section_label, spawn, trim_memory_soon, AppState, Settle, ThemeHeader};
 use crate::desktop;
 use crate::settings::PreviewSize;
 use crate::themes::{self, AppIcon, Theme};
@@ -59,6 +59,7 @@ pub struct IconsPage {
     /// For each theme shown, which of the apps' icon names it has.
     coverage: RefCell<HashMap<String, Rc<HashSet<String>>>>,
     generation: Cell<u64>,
+    settle: Rc<Settle>,
     /// One icon theme for every preview, switched by name. A fresh one per theme looked
     /// tidier, but GTK kept every icon of a discarded theme alive, so each theme viewed
     /// added tens of megabytes for good.
@@ -112,6 +113,7 @@ pub fn build(state: &Rc<AppState>) -> gtk::Widget {
         current: RefCell::default(),
         coverage: RefCell::default(),
         generation: Cell::new(0),
+        settle: Rc::default(),
         icon_theme: gtk::IconTheme::new(),
         drawn_with: Cell::new((PreviewSize::default(), true)),
     });
@@ -119,9 +121,13 @@ pub fn build(state: &Rc<AppState>) -> gtk::Widget {
     {
         let p = page.clone();
         page.list.connect_selected(move |id| {
-            if let Some(t) = p.state.theme(id) {
-                p.show(t);
-            }
+            let Some(t) = p.state.theme(id) else { return };
+            // The header (and what Apply applies) follows the selection right away; the
+            // previews wait for it to rest if it's moving quickly.
+            p.header.show(&t, t.id == p.state.current_icon_theme());
+            *p.current.borrow_mut() = Some(t.clone());
+            let q = p.clone();
+            p.settle.run(move || q.show(t));
         });
     }
     {
@@ -203,6 +209,8 @@ impl IconsPage {
     fn show(self: &Rc<Self>, theme: Theme) {
         let generation = self.generation.get() + 1;
         self.generation.set(generation);
+        // The previous theme's icons are freed below.
+        trim_memory_soon();
         self.header.show(&theme, theme.id == self.state.current_icon_theme());
 
         let settings = self.state.settings();
@@ -269,13 +277,9 @@ impl IconsPage {
                     })
                     .collect();
                 spawn(
-                    // Only which of the apps' icons the theme has is kept: a whole theme's
-                    // list of names is megabytes.
-                    move || {
-                        let all = themes::icon_names(&id);
-                        wanted.into_iter().filter(|n| all.contains(n)).collect::<HashSet<String>>()
-                    },
+                    move || themes::icons_among(&id, &wanted.into_iter().collect()),
                     move |names| {
+                        trim_memory_soon();
                         let names = Rc::new(names);
                         p.coverage.borrow_mut().insert(theme.id.clone(), names.clone());
                         if p.generation.get() == generation {

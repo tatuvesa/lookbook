@@ -9,7 +9,7 @@ use gtk::glib;
 
 use super::icons_page::list_subtitle;
 use super::theme_list::{ListEntry, ThemeList};
-use super::{section_label, spawn, AppState, ThemeHeader};
+use super::{section_label, spawn, trim_memory_soon, AppState, Settle, ThemeHeader};
 use crate::desktop;
 use crate::settings::PreviewSize;
 use crate::cursors::{self, RawCursor};
@@ -27,6 +27,7 @@ pub struct CursorsPage {
     grid: gtk::FlowBox,
     current: RefCell<Option<Theme>>,
     generation: Cell<u64>,
+    settle: Rc<Settle>,
     /// The settings the previews were last drawn with.
     drawn_with: Cell<(PreviewSize, bool)>,
 }
@@ -98,15 +99,20 @@ pub fn build(state: &Rc<AppState>) -> gtk::Widget {
         grid,
         current: RefCell::default(),
         generation: Cell::new(0),
+        settle: Rc::default(),
         drawn_with: Cell::new((PreviewSize::default(), true)),
     });
 
     {
         let p = page.clone();
         page.list.connect_selected(move |id| {
-            if let Some(t) = p.state.theme(id) {
-                p.show(t);
-            }
+            let Some(t) = p.state.theme(id) else { return };
+            // As on the Icons page: the header follows at once, the previews once the
+            // selection rests.
+            p.header.show(&t, p.is_active(&t));
+            *p.current.borrow_mut() = Some(t.clone());
+            let q = p.clone();
+            p.settle.run(move || q.show(t));
         });
     }
     {
@@ -228,6 +234,7 @@ impl CursorsPage {
                 for ((label, _), cursor) in cursors::STATES.iter().zip(loaded) {
                     p.add_tile(label, cursor, size, animated);
                 }
+                trim_memory_soon();
             },
         );
     }
