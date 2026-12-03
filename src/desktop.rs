@@ -33,6 +33,37 @@ pub enum Desktop {
 }
 
 impl Desktop {
+    pub const ALL: [Desktop; 11] = [
+        Desktop::Dms,
+        Desktop::Gnome,
+        Desktop::Kde,
+        Desktop::Xfce,
+        Desktop::Cinnamon,
+        Desktop::Mate,
+        Desktop::Cosmic,
+        Desktop::Hyprland,
+        Desktop::Sway,
+        Desktop::Niri,
+        Desktop::Other,
+    ];
+
+    /// The name `from_name` accepts.
+    pub fn key(self) -> &'static str {
+        match self {
+            Desktop::Dms => "dms",
+            Desktop::Gnome => "gnome",
+            Desktop::Kde => "kde",
+            Desktop::Xfce => "xfce",
+            Desktop::Cinnamon => "cinnamon",
+            Desktop::Mate => "mate",
+            Desktop::Cosmic => "cosmic",
+            Desktop::Hyprland => "hyprland",
+            Desktop::Sway => "sway",
+            Desktop::Niri => "niri",
+            Desktop::Other => "other",
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Desktop::Dms => "DankMaterialShell",

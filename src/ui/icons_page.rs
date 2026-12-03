@@ -9,6 +9,7 @@ use adw::prelude::*;
 use super::theme_list::{ListEntry, ThemeList};
 use super::{preview_grid, preview_tile, section_label, spawn, AppState, ThemeHeader};
 use crate::desktop;
+use crate::settings::PreviewSize;
 use crate::themes::{self, AppIcon, Theme};
 
 /// Preview tiles: candidate icon names (first is preferred) and a caption.
@@ -57,6 +58,8 @@ pub struct IconsPage {
     current: RefCell<Option<Theme>>,
     coverage: RefCell<HashMap<String, Rc<HashSet<String>>>>,
     generation: Cell<u64>,
+    /// The settings the previews were last drawn with.
+    drawn_with: Cell<(PreviewSize, bool)>,
 }
 
 pub fn build(state: &Rc<AppState>) -> gtk::Widget {
@@ -104,6 +107,7 @@ pub fn build(state: &Rc<AppState>) -> gtk::Widget {
         current: RefCell::default(),
         coverage: RefCell::default(),
         generation: Cell::new(0),
+        drawn_with: Cell::new((PreviewSize::default(), true)),
     });
 
     {
@@ -121,7 +125,8 @@ pub fn build(state: &Rc<AppState>) -> gtk::Widget {
     {
         let p = page.clone();
         page.header.remove.connect_clicked(move |_| {
-            if let Some(t) = p.current.borrow().clone() {
+            let shown = p.current.borrow().clone();
+            if let Some(t) = shown {
                 super::confirm_remove(&p.state, &p.root, &t);
             }
         });
@@ -136,13 +141,26 @@ pub fn build(state: &Rc<AppState>) -> gtk::Widget {
     }
     {
         let p = page.clone();
+        state.on_settings_changed(move || {
+            let s = p.state.settings();
+            if p.drawn_with.get() != (s.icon_preview_size, s.show_apps) {
+                let shown = p.current.borrow().clone();
+                if let Some(t) = shown {
+                    p.show(t);
+                }
+            }
+        });
+    }
+    {
+        let p = page.clone();
         state.register_selector("icons", move |id| p.list.select(id));
     }
     {
         // Previews are drawn for the screen's scale, so redraw once that is known.
         let p = page.clone();
         root.connect_scale_factor_notify(move |_| {
-            if let Some(t) = p.current.borrow().clone() {
+            let shown = p.current.borrow().clone();
+            if let Some(t) = shown {
                 p.show(t);
             }
         });
@@ -181,6 +199,9 @@ impl IconsPage {
         self.generation.set(generation);
         self.header.show(&theme, theme.id == self.state.current_icon_theme());
 
+        let settings = self.state.settings();
+        self.drawn_with.set((settings.icon_preview_size, settings.show_apps));
+        let (size, app_size) = (settings.icon_preview_size.icon(), settings.icon_preview_size.app_icon());
         let icon_theme = gtk::IconTheme::new();
         icon_theme.set_theme_name(Some(&theme.id));
         let scale = self.root.scale_factor();
@@ -199,29 +220,34 @@ impl IconsPage {
         for (grid, specs) in [(&self.folders, FOLDERS), (&self.files, FILES), (&self.system, SYSTEM)] {
             grid.remove_all();
             for (names, label) in specs {
-                grid.append(&preview_tile(&lookup(names, 64), label));
+                grid.append(&preview_tile(&lookup(names, size), label, size));
             }
         }
 
         // The user's own apps, dimmed where the theme has no icon for them.
         self.apps.remove_all();
+        self.apps.set_visible(settings.show_apps);
+        self.apps_label.set_visible(settings.show_apps);
+        *self.current.borrow_mut() = Some(theme.clone());
+        if !settings.show_apps {
+            return;
+        }
         let mut tiles = Vec::new();
         for app in &self.state.apps {
             let image = match &app.icon {
-                AppIcon::Named(n) => lookup(&[n.as_str()], 48),
+                AppIcon::Named(n) => lookup(&[n.as_str()], app_size),
                 AppIcon::File(p) => {
                     let i = gtk::Image::from_file(p);
-                    i.set_pixel_size(48);
+                    i.set_pixel_size(app_size);
                     i
                 }
             };
-            let tile = preview_tile(&image, &app.name);
+            let tile = preview_tile(&image, &app.name, app_size);
             tile.set_tooltip_text(Some(&app.name));
             self.apps.append(&tile);
             tiles.push((tile, app.icon.clone()));
         }
         self.apps_label.set_label("Your apps");
-        *self.current.borrow_mut() = Some(theme.clone());
 
         let cached = self.coverage.borrow().get(&theme.id).cloned();
         match cached {
@@ -276,7 +302,7 @@ impl IconsPage {
         self.header.apply.set_sensitive(false);
         let p = self.clone();
         let id = theme.id.clone();
-        let desktop = self.state.desktop;
+        let desktop = self.state.desktop();
         spawn(
             move || desktop::apply_icon_theme(desktop, &id),
             move |res| match res {

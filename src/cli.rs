@@ -14,8 +14,8 @@ Run without arguments to open the app.
   lookbook --set-cursor NAME [SIZE] apply a cursor theme, optionally with a size
   lookbook --help
 
-Set LOOKBOOK_DESKTOP (dms, gnome, kde, xfce, cinnamon, mate, cosmic, hyprland, sway,
-niri, other) to override the detected desktop.";
+The desktop can be chosen in the app's Preferences, or with LOOKBOOK_DESKTOP (dms, gnome,
+kde, xfce, cinnamon, mate, cosmic, hyprland, sway, niri, other) when set to Automatic.";
 
 /// Handles command-line arguments. Returns None when the app should open normally.
 pub fn run(args: &[String]) -> Option<ExitCode> {
@@ -26,9 +26,11 @@ pub fn run(args: &[String]) -> Option<ExitCode> {
             ExitCode::SUCCESS
         }
         "--info" => {
-            let d = desktop::detect();
+            let settings = crate::settings::Settings::load();
+            let d = settings.desktop();
             let c = desktop::current(d);
-            println!("Desktop:      {} ({d:?})", d.label());
+            let how = if settings.desktop_override().is_some() { "chosen in Preferences" } else { "detected" };
+            println!("Desktop:      {} ({d:?}, {how})", d.label());
             println!("Icon theme:   {}", c.icon_theme);
             println!("Cursor theme: {} (size {})", c.cursor_theme, c.cursor_size);
             ExitCode::SUCCESS
@@ -61,7 +63,7 @@ pub fn run(args: &[String]) -> Option<ExitCode> {
                     return Some(ExitCode::FAILURE);
                 }
             }
-            let d = desktop::detect();
+            let d = crate::settings::Settings::load().desktop();
             let result = if wants_cursor {
                 let size = match args.get(2).map(|s| s.parse::<i32>()) {
                     None => desktop::current(d).cursor_size.max(1),

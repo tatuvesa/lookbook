@@ -1,7 +1,8 @@
 use adw::prelude::*;
 use gtk::{gdk, gio};
 
-use super::{cursors_page, explore_page, icons_page, AppState, CSS};
+use super::{apply_appearance, cursors_page, explore_page, icons_page, preferences, AppState, CSS};
+use crate::settings::{Settings, StartPage};
 use crate::{desktop, themes};
 
 pub fn build(app: &adw::Application) {
@@ -20,13 +21,17 @@ pub fn build(app: &adw::Application) {
         );
     }
 
-    let desktop = desktop::detect();
+    let settings = Settings::load();
+    apply_appearance(settings.appearance);
+    let detected = desktop::detect();
+    let desktop = settings.desktop_override().unwrap_or(detected);
     let toasts = adw::ToastOverlay::new();
     let stack = adw::ViewStack::new();
     let state = AppState::new(
         themes::discover(),
         themes::installed_apps(),
-        desktop,
+        settings.clone(),
+        detected,
         desktop::current(desktop),
         toasts.clone(),
         stack.clone(),
@@ -42,14 +47,10 @@ pub fn build(app: &adw::Application) {
         .build();
     let header = adw::HeaderBar::builder().title_widget(&switcher).build();
     header.pack_start(
-        &gtk::Label::builder()
-            .label(desktop.label())
-            .css_classes(["dim-label", "caption"])
-            .tooltip_text(format!(
-                "Themes are applied the way {} expects. Set LOOKBOOK_DESKTOP to override.",
-                desktop.label()
-            ))
-            .margin_start(6)
+        &gtk::Button::builder()
+            .icon_name("emblem-system-symbolic")
+            .tooltip_text("Preferences (Ctrl+,)")
+            .action_name("win.preferences")
             .build(),
     );
     toasts.set_child(Some(&stack));
@@ -64,6 +65,37 @@ pub fn build(app: &adw::Application) {
         .default_height(820)
         .content(&toolbar)
         .build();
+
+    {
+        let preferences_action = gio::SimpleAction::new("preferences", None);
+        let s = state.clone();
+        let w = window.clone();
+        preferences_action.connect_activate(move |_, _| preferences::present(&s, &w));
+        window.add_action(&preferences_action);
+        app.set_accels_for_action("win.preferences", &["<Control>comma"]);
+    }
+
+    let start = match settings.start_page {
+        StartPage::Icons => "icons",
+        StartPage::Cursors => "cursors",
+        StartPage::Explore => "explore",
+        StartPage::Last => match settings.last_page.as_str() {
+            page @ ("cursors" | "explore") => page,
+            _ => "icons",
+        },
+    };
+    stack.set_visible_child_name(start);
+    {
+        // Remember the open page, for "Open on: Last used page".
+        let s = state.clone();
+        let st = stack.clone();
+        window.connect_close_request(move |_| {
+            if let Some(page) = st.visible_child_name() {
+                s.update_settings(|set| set.last_page = page.to_string());
+            }
+            gtk::glib::Propagation::Proceed
+        });
+    }
 
     // Notice theme changes made elsewhere: right away where gsettings is used, and
     // whenever the window comes back into focus everywhere else.

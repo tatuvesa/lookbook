@@ -8,10 +8,13 @@ A small GTK4 / libadwaita app (Rust) for switching icon and cursor themes, with 
   Hover a preview to try the real cursor. Pick a size and apply.
 - **Explore**: browse icon and cursor themes from the Pling store (gnome-look.org) and install them
   into `~/.local/share/icons` with one click.
+- **Preferences** (the gear button, or Ctrl+,): light, dark or system style, preview sizes, cursor
+  animation, which page to open on, and which desktop to apply themes for.
 
 | Icons | Cursors | Explore |
 |---|---|---|
-| ![Icons](docs/screenshots/icons-dark.png) | ![Cursors](docs/screenshots/cursors-dark.png) | ![Explore](docs/screenshots/explore-dark.png) |
+| ![Icons, dark](docs/screenshots/icons-dark.png) | ![Cursors, dark](docs/screenshots/cursors-dark.png) | ![Explore, dark](docs/screenshots/explore-dark.png) |
+| ![Icons, light](docs/screenshots/icons-light.png) | ![Cursors, light](docs/screenshots/cursors-light.png) | ![Explore, light](docs/screenshots/explore-light.png) |
 
 Themes you installed yourself (anything in `~/.local/share/icons` or `~/.icons`) can be removed from
 the app; they are moved to the trash.
@@ -102,12 +105,13 @@ on Fedora, or `libgtk-4-dev libadwaita-1-dev` on Debian and Ubuntu).
 
 Run `lookbook --info`. It shows which desktop Lookbook detected and which icon and cursor themes are
 active. Some desktops only show a new cursor after logging out and back in; Lookbook says so when it
-applies one (see [Supported desktops](#supported-desktops)). If the detection is wrong, start it with
-`LOOKBOOK_DESKTOP` set, as described there.
+applies one (see [Supported desktops](#supported-desktops)). If the wrong desktop was detected,
+pick the right one under **Desktop** in Lookbook's preferences.
 
 ## Supported desktops
 
-The desktop is detected at startup and shown at the top left of the window. Applying a theme always
+The desktop is detected at startup; you can see which one, or choose another, under **Desktop** in
+the preferences. Applying a theme always
 updates the shared places most apps read (gsettings, GTK 3/4 `settings.ini`, qt5ct/qt6ct when present,
 and `~/.icons/default` for cursors), then whatever the desktop itself uses:
 
@@ -131,8 +135,11 @@ next login; it doesn't edit those files.
 Plasma refuses cursor themes marked hidden (Adwaita is one) in its own tool; Lookbook then saves the
 choice in Plasma's config, and it shows after logging out and back in.
 
-`LOOKBOOK_DESKTOP=kde` (or gnome, xfce, cinnamon, mate, cosmic, hyprland, sway, niri, dms, other)
-overrides the detection.
+While **Desktop** is set to Automatic, `LOOKBOOK_DESKTOP=kde` (or gnome, xfce, cinnamon, mate,
+cosmic, hyprland, sway, niri, dms, other) also overrides the detection.
+
+Preferences are saved in `~/.config/lookbook/settings.json`; the command line uses the desktop
+chosen there too.
 
 ## Command line
 
@@ -161,10 +168,10 @@ signature against the Arch keyring.
 ### Screenshots
 
 The images in `docs/screenshots` are taken by the app itself, so they all come out the same size.
-This runs Lookbook on a headless display, saves each page as
+This runs Lookbook on a headless display with default preferences, saves each page as
 `icons-dark.png`, `cursors-dark.png` and `explore-dark.png` (2048 × 1536), and quits. Start the
-display, open <http://localhost:8085> in a browser (the display only draws while something is
-watching it), then run Lookbook:
+display, open <http://localhost:8085> in a browser window at least 1024 × 768 (the display only
+draws while something is watching it, and shrinks the window to fit), then run Lookbook:
 
 ```bash
 gtk4-broadwayd :5 &
@@ -187,7 +194,8 @@ are used otherwise. Use `prefer-light` for the light versions.
 | `src/cursors.rs` | Reading XCursor files for previews |
 | `src/store.rs` | Store API, downloads, safe extraction and install |
 | `src/cli.rs` | Command-line options |
-| `src/ui/` | The window and the three pages |
+| `src/settings.rs` | Preferences, saved in `~/.config/lookbook/settings.json` |
+| `src/ui/` | The window, the three pages and the preferences dialog |
 | `arch/PKGBUILD` | Arch package (in its own folder, since makepkg uses `./src` as scratch space) |
 
 Store installs are recorded in `~/.local/share/lookbook/installed.json`; preview images are cached in

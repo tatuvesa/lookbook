@@ -1,13 +1,14 @@
 mod cli;
 mod cursors;
 mod desktop;
+mod settings;
 mod store;
 mod themes;
 mod ui;
 
 use adw::prelude::*;
 
-const APP_ID: &str = "dev.lookbook.Lookbook";
+pub const APP_ID: &str = "dev.lookbook.Lookbook";
 
 fn main() -> std::process::ExitCode {
     let args: Vec<String> = std::env::args().collect();

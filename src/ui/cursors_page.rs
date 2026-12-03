@@ -11,11 +11,11 @@ use super::icons_page::list_subtitle;
 use super::theme_list::{ListEntry, ThemeList};
 use super::{section_label, spawn, AppState, ThemeHeader};
 use crate::desktop;
+use crate::settings::PreviewSize;
 use crate::cursors::{self, RawCursor};
 use crate::themes::Theme;
 
 const SIZES: &[i32] = &[24, 32, 40, 48, 64, 96];
-const PREVIEW_SIZE: i32 = 64;
 
 pub struct CursorsPage {
     state: Rc<AppState>,
@@ -27,6 +27,8 @@ pub struct CursorsPage {
     grid: gtk::FlowBox,
     current: RefCell<Option<Theme>>,
     generation: Cell<u64>,
+    /// The settings the previews were last drawn with.
+    drawn_with: Cell<(PreviewSize, bool)>,
 }
 
 pub fn build(state: &Rc<AppState>) -> gtk::Widget {
@@ -96,6 +98,7 @@ pub fn build(state: &Rc<AppState>) -> gtk::Widget {
         grid,
         current: RefCell::default(),
         generation: Cell::new(0),
+        drawn_with: Cell::new((PreviewSize::default(), true)),
     });
 
     {
@@ -118,7 +121,8 @@ pub fn build(state: &Rc<AppState>) -> gtk::Widget {
     {
         let p = page.clone();
         page.header.remove.connect_clicked(move |_| {
-            if let Some(t) = p.current.borrow().clone() {
+            let shown = p.current.borrow().clone();
+            if let Some(t) = shown {
                 super::confirm_remove(&p.state, &p.root, &t);
             }
         });
@@ -133,12 +137,25 @@ pub fn build(state: &Rc<AppState>) -> gtk::Widget {
     }
     {
         let p = page.clone();
+        state.on_settings_changed(move || {
+            let s = p.state.settings();
+            if p.drawn_with.get() != (s.cursor_preview_size, s.animate_cursors) {
+                let shown = p.current.borrow().clone();
+                if let Some(t) = shown {
+                    p.show(t);
+                }
+            }
+        });
+    }
+    {
+        let p = page.clone();
         state.register_selector("cursors", move |id| p.list.select(id));
     }
     {
         let p = page.clone();
         root.connect_scale_factor_notify(move |_| {
-            if let Some(t) = p.current.borrow().clone() {
+            let shown = p.current.borrow().clone();
+            if let Some(t) = shown {
                 p.show(t);
             }
         });
@@ -189,6 +206,9 @@ impl CursorsPage {
         self.generation.set(generation);
         self.header.show(&theme, self.is_active(&theme));
         *self.current.borrow_mut() = Some(theme.clone());
+        let settings = self.state.settings();
+        self.drawn_with.set((settings.cursor_preview_size, settings.animate_cursors));
+        let (size, animated) = (settings.cursor_preview_size.cursor(), settings.animate_cursors);
 
         let p = self.clone();
         let id = theme.id.clone();
@@ -205,15 +225,15 @@ impl CursorsPage {
                 }
                 p.grid.remove_all();
                 for ((label, _), cursor) in cursors::STATES.iter().zip(loaded) {
-                    p.add_tile(label, cursor);
+                    p.add_tile(label, cursor, size, animated);
                 }
             },
         );
     }
 
-    fn add_tile(&self, label: &str, cursor: Option<RawCursor>) {
+    fn add_tile(&self, label: &str, cursor: Option<RawCursor>, size: i32, animated: bool) {
         let image = gtk::Image::builder()
-            .pixel_size(PREVIEW_SIZE)
+            .pixel_size(size)
             .halign(gtk::Align::Center)
             .build();
         let tile = gtk::Box::builder()
@@ -228,7 +248,7 @@ impl CursorsPage {
         let Some(cursor) = cursor else {
             image.set_icon_name(Some("action-unavailable-symbolic"));
             image.set_pixel_size(32);
-            image.set_size_request(PREVIEW_SIZE, PREVIEW_SIZE);
+            image.set_size_request(size, size);
             tile.add_css_class("uncovered");
             tile.set_tooltip_text(Some("This theme has no cursor for this state"));
             return;
@@ -239,7 +259,7 @@ impl CursorsPage {
                 "Not in this theme; borrowed from the theme it falls back to",
             ));
         }
-        let target = (PREVIEW_SIZE * self.root.scale_factor()) as u32;
+        let target = (size * self.root.scale_factor()) as u32;
         let frames = cursors::frames(&cursor, cursors::pick_size(&cursor, target));
         if let Some((first, _)) = frames.first() {
             image.set_paintable(Some(first));
@@ -247,7 +267,7 @@ impl CursorsPage {
         if let Some(c) = cursors::gdk_cursor(&cursor) {
             tile.set_cursor(Some(&c));
         }
-        if frames.len() > 1 {
+        if animated && frames.len() > 1 {
             animate(&image, frames);
         }
     }
@@ -258,7 +278,7 @@ impl CursorsPage {
         self.header.apply.set_sensitive(false);
         let p = self.clone();
         let id = theme.id.clone();
-        let desktop = self.state.desktop;
+        let desktop = self.state.desktop();
         spawn(
             move || desktop::apply_cursor_theme(desktop, &id, size),
             move |res| match res {

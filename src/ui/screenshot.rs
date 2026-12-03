@@ -14,6 +14,9 @@ use gtk::{gdk, glib, graphene, gsk};
 
 use super::AppState;
 
+/// Window size for every screenshot, before scaling.
+const SIZE: (i32, i32) = (1024, 768);
+
 /// Page, theme to select on it, and seconds to wait for it to finish loading.
 type Step = (&'static str, Option<String>, u64);
 
@@ -26,7 +29,7 @@ pub fn start(window: &adw::ApplicationWindow, state: &Rc<AppState>) {
         return;
     }
     // Same size every time, so screenshots taken on different days still line up.
-    window.set_default_size(1024, 768);
+    window.set_default_size(SIZE.0, SIZE.1);
     let pick = |var: &str, current: String| std::env::var(var).ok().filter(|s| !s.is_empty()).unwrap_or(current);
     let steps: Rc<Vec<Step>> = Rc::new(vec![
         ("icons", Some(pick("LOOKBOOK_SCREENSHOT_ICONS", state.current_icon_theme())), 4),
@@ -59,7 +62,7 @@ fn save(window: adw::ApplicationWindow, state: Rc<AppState>, dir: PathBuf, steps
     match capture(&window, &path) {
         Ok(()) => eprintln!("Saved {}", path.display()),
         // A frame can be caught mid-update; try again shortly.
-        Err(_) if attempt < 10 => {
+        Err(e) if attempt < 50 && !e.starts_with("the window is") => {
             glib::timeout_add_local_once(Duration::from_millis(300), move || {
                 save(window, state, dir, steps, i, page, attempt + 1)
             });
@@ -72,6 +75,15 @@ fn save(window: adw::ApplicationWindow, state: Rc<AppState>, dir: PathBuf, steps
 
 /// Draws the window into a PNG at the screen's scale.
 fn capture(window: &adw::ApplicationWindow, path: &Path) -> Result<(), String> {
+    if (window.width(), window.height()) != (SIZE.0, SIZE.1) {
+        return Err(format!(
+            "the window is {}×{} instead of {}×{}; make the screen (or the browser showing it) bigger",
+            window.width(),
+            window.height(),
+            SIZE.0,
+            SIZE.1
+        ));
+    }
     let (w, h) = (window.width() as f32, window.height() as f32);
     let scale = window.scale_factor() as f32;
     let snapshot = gtk::Snapshot::new();

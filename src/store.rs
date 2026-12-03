@@ -212,6 +212,26 @@ fn data_dir() -> PathBuf {
         .join("lookbook")
 }
 
+/// Size of the cached preview images, in kB.
+pub fn image_cache_kb() -> u64 {
+    let Ok(entries) = fs::read_dir(cache_dir().join("images")) else { return 0 };
+    let bytes: u64 = entries
+        .flatten()
+        .filter_map(|e| e.metadata().ok())
+        .filter(|m| m.is_file())
+        .map(|m| m.len())
+        .sum();
+    bytes.div_ceil(1024)
+}
+
+/// Deletes the cached preview images; they are downloaded again when needed.
+pub fn clear_image_cache() -> Result<(), String> {
+    match fs::remove_dir_all(cache_dir().join("images")) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
+}
+
 /// Image bytes for a preview, cached on disk.
 pub fn fetch_image(url: &str) -> Result<Vec<u8>, String> {
     let mut h = std::collections::hash_map::DefaultHasher::new();

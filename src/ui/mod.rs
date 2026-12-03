@@ -1,7 +1,8 @@
 pub mod cursors_page;
 pub mod explore_page;
-mod screenshot;
 pub mod icons_page;
+mod preferences;
+mod screenshot;
 pub mod theme_list;
 pub mod thumb;
 pub mod window;
@@ -15,6 +16,7 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 
 use crate::desktop::{self, Applied, Current, Desktop};
+use crate::settings::{Appearance, Settings};
 use crate::store;
 use crate::themes::{AppEntry, Theme};
 
@@ -22,7 +24,11 @@ use crate::themes::{AppEntry, Theme};
 pub struct AppState {
     pub themes: RefCell<Vec<Theme>>,
     pub apps: Vec<AppEntry>,
-    pub desktop: Desktop,
+    desktop: Cell<Desktop>,
+    /// What detection found, shown next to "Automatic" in the preferences.
+    pub detected: Desktop,
+    settings: RefCell<Settings>,
+    settings_listeners: RefCell<Vec<Rc<dyn Fn()>>>,
     current: RefCell<Current>,
     refreshing: Cell<bool>,
     pub toasts: adw::ToastOverlay,
@@ -36,7 +42,8 @@ impl AppState {
     pub fn new(
         themes: Vec<Theme>,
         apps: Vec<AppEntry>,
-        desktop: Desktop,
+        settings: Settings,
+        detected: Desktop,
         current: Current,
         toasts: adw::ToastOverlay,
         stack: adw::ViewStack,
@@ -44,7 +51,10 @@ impl AppState {
         Rc::new(Self {
             themes: RefCell::new(themes),
             apps,
-            desktop,
+            desktop: Cell::new(settings.desktop_override().unwrap_or(detected)),
+            detected,
+            settings: RefCell::new(settings),
+            settings_listeners: RefCell::default(),
             current: RefCell::new(current),
             refreshing: Cell::new(false),
             toasts,
@@ -53,6 +63,41 @@ impl AppState {
             current_listeners: RefCell::default(),
             selectors: RefCell::default(),
         })
+    }
+
+    /// The desktop themes are applied for.
+    pub fn desktop(&self) -> Desktop {
+        self.desktop.get()
+    }
+
+    pub fn settings(&self) -> Settings {
+        self.settings.borrow().clone()
+    }
+
+    /// Changes the settings, saves them and tells every page.
+    pub fn update_settings(self: &Rc<Self>, change: impl FnOnce(&mut Settings)) {
+        let mut new = self.settings();
+        change(&mut new);
+        if new == *self.settings.borrow() {
+            return;
+        }
+        *self.settings.borrow_mut() = new.clone();
+        if let Err(e) = new.save() {
+            self.toast(&format!("Couldn't save the settings: {e}"));
+        }
+        apply_appearance(new.appearance);
+        let desktop = new.desktop_override().unwrap_or(self.detected);
+        if self.desktop.replace(desktop) != desktop {
+            self.refresh_current();
+        }
+        let listeners = self.settings_listeners.borrow().clone();
+        for l in listeners {
+            l();
+        }
+    }
+
+    pub fn on_settings_changed(&self, f: impl Fn() + 'static) {
+        self.settings_listeners.borrow_mut().push(Rc::new(f));
     }
 
     pub fn theme(&self, id: &str) -> Option<Theme> {
@@ -77,7 +122,7 @@ impl AppState {
         if self.refreshing.replace(true) {
             return;
         }
-        let desktop = self.desktop;
+        let desktop = self.desktop();
         let state = self.clone();
         spawn(
             move || desktop::current(desktop),
@@ -148,6 +193,15 @@ impl AppState {
     }
 }
 
+/// Follows the system's light or dark style, or overrides it.
+pub fn apply_appearance(appearance: Appearance) {
+    adw::StyleManager::default().set_color_scheme(match appearance {
+        Appearance::System => adw::ColorScheme::Default,
+        Appearance::Light => adw::ColorScheme::ForceLight,
+        Appearance::Dark => adw::ColorScheme::ForceDark,
+    });
+}
+
 /// Runs `work` on a worker thread and hands its result to `done` on the main thread.
 pub fn spawn<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
@@ -174,12 +228,12 @@ pub fn load_picture(pic: &gtk::Picture, url: String) {
     );
 }
 
-/// An icon with a caption under it.
-pub fn preview_tile(image: &impl IsA<gtk::Widget>, label: &str) -> gtk::Box {
+/// An icon of `size` pixels with a caption under it.
+pub fn preview_tile(image: &impl IsA<gtk::Widget>, label: &str, size: i32) -> gtk::Box {
     let tile = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(6)
-        .width_request(92)
+        .width_request(92.max(size + 28))
         .css_classes(["preview-tile"])
         .build();
     tile.append(image);
